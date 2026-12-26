@@ -1,0 +1,7 @@
+# Packages the API needs. Exact versions, so AWS gets the same as your computer.
+fastapi==0.168.5
+uvicorn==0.58.0
+psycopg[binary]==3.3.11
+psycopg-pool==3.3.4
+python-dotenv==1.2.5
+tzdata==2026.6

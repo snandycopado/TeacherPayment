@@ -1,0 +1,13 @@
+{
+  "name": "local-database",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A PostgreSQL server for this computer only. It is not used on AWS.",
+  "type": "module",
+  "scripts": {
+    "start": "node start_database.js"
+  },
+  "dependencies": {
+    "embedded-postgres": "19.0.0-beta.20"
+  }
+}

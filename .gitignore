@@ -1,0 +1,15 @@
+# Secrets: never put these in the repository
+.env
+.env.local
+
+# Files that are created on each computer
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+dist/
+local-database/data/
+*.log
+
+# Salesforce tool files, not part of this app
+.sf/
