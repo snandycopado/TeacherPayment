@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+import Icon from "./Icon.jsx";
+
 // A label with an input under it. "...inputSettings" passes every other
 // setting (type, required, minLength and so on) to the <input>.
 export function Field({ label, hint, value, onChange, ...inputSettings }) {
@@ -73,10 +75,11 @@ export function Badge({ status, text }) {
   return <span className={"badge badge-" + BADGE_COLOURS[status]}>{text}</span>;
 }
 
-export function StatTile({ label, value, note }) {
+// colour: blue, green, orange, red or violet (see styles.css).
+export function StatTile({ label, value, note, colour, icon }) {
   return (
-    <div className="stat">
-      <span className="stat-label">{label}</span>
+    <div className={"stat stat-" + colour}>
+      <span className="stat-label"><Icon name={icon} />{label}</span>
       <strong className="stat-value">{value}</strong>
       {note && <span className="stat-note">{note}</span>}
     </div>

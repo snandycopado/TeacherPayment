@@ -1,13 +1,27 @@
-// First page of the teacher: this month's numbers and the forecast.
+// First page of the teacher: a dashboard with numbers, charts and lists.
 
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 
 import { useApiData } from "../api.js";
+import CollectionBar from "../components/CollectionBar.jsx";
 import { EmptyState, LoadingOrError, StatTile } from "../components/Common.jsx";
+import FailedPayments from "../components/FailedPayments.jsx";
 import ForecastChart from "../components/ForecastChart.jsx";
+import LongPending from "../components/LongPending.jsx";
+import PaymentCalendar from "../components/PaymentCalendar.jsx";
+import ReceivedChart from "../components/ReceivedChart.jsx";
 import { formatMoney, formatMonth } from "../format.js";
 
+function makeStudentNote(data) {
+  let note = data.new_students + " joined this month";
+  if (data.blocked_students > 0) {
+    note = note + ", " + data.blocked_students + " blocked";
+  }
+  return note;
+}
+
 export default function TeacherOverview() {
+  const { user } = useOutletContext();
   const overview = useApiData("/api/teacher/overview");
 
   function showForecastRow(month) {
@@ -26,7 +40,12 @@ export default function TeacherOverview() {
   }
   const data = overview.data;
 
-  if (data.active_students === 0 && data.received.received_count === 0) {
+  let receivedBefore = 0;
+  for (const month of data.history) {
+    receivedBefore = receivedBefore + month.received_amount;
+  }
+
+  if (data.active_students === 0 && data.blocked_students === 0 && receivedBefore === 0) {
     return (
       <>
         <h1>{data.institute_name}</h1>
@@ -41,15 +60,45 @@ export default function TeacherOverview() {
 
   return (
     <>
-      <h1>{data.institute_name}</h1>
+      <div className="title-row title-wrap">
+        <div>
+          <h1>{data.institute_name}</h1>
+          <p className="muted">Class code <strong>{data.join_code}</strong></p>
+        </div>
+        <div className="button-row">
+          <Link className="button button-link" to="/teacher/students">Manage students</Link>
+          <Link className="button button-light button-link" to="/teacher/pending">Send reminders</Link>
+        </div>
+      </div>
+
       <div className="stats">
-        <StatTile label="Received this month" value={formatMoney(data.received.received_amount)}
+        <StatTile colour="blue" icon="students" label="Active students" value={data.active_students}
+          note={makeStudentNote(data)} />
+        <StatTile colour="green" icon="check" label="Received this month"
+          value={formatMoney(data.received.received_amount)}
           note={formatMoney(data.received.teacher_amount) + " after commission"} />
-        <StatTile label="Pending" value={formatMoney(data.pending.pending_amount)}
+        <StatTile colour="orange" icon="clock" label="Total pending" value={formatMoney(data.pending.pending_amount)}
           note={data.pending.pending_count + " unpaid fees"} />
-        <StatTile label="Overdue" value={formatMoney(data.pending.overdue_amount)}
+        <StatTile colour="red" icon="alert" label="Overdue" value={formatMoney(data.pending.overdue_amount)}
           note={data.pending.overdue_count + " past the due date"} />
-        <StatTile label="Active students" value={data.active_students} />
+      </div>
+
+      <div className="two-columns">
+        <section className="card">
+          <h2>Fees of this month</h2>
+          <CollectionBar thisMonth={data.this_month} />
+        </section>
+        <section className="card">
+          <h2>Received in the last {data.history.length} months</h2>
+          <ReceivedChart months={data.history} />
+        </section>
+      </div>
+
+      <PaymentCalendar />
+
+      <div className="two-columns">
+        <LongPending fees={data.long_pending} days={data.long_pending_days} teacherName={user.full_name} />
+        <FailedPayments />
       </div>
 
       <section className="card">

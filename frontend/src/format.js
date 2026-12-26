@@ -12,6 +12,17 @@ export function formatMoney(amount) {
   });
 }
 
+// Short text for small places: 1500 is ₹1.5K and 150000 is ₹1.5L (lakh).
+export function formatShortMoney(amount) {
+  if (amount >= 100000) {
+    return "₹" + Number((amount / 100000).toFixed(1)) + "L";
+  }
+  if (amount >= 1000) {
+    return "₹" + Number((amount / 1000).toFixed(1)) + "K";
+  }
+  return "₹" + Math.round(amount);
+}
+
 function toDate(text) {
   // "2026-12-05" has no time. Adding one stops the browser from moving the
   // date to the day before in some time zones.

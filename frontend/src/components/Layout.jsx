@@ -5,21 +5,22 @@
 import { NavLink, Outlet } from "react-router-dom";
 
 import { useApiData } from "../api.js";
+import Icon from "./Icon.jsx";
 
 const MENUS = {
   TEACHER: [
-    { path: "/teacher", label: "Overview" },
-    { path: "/teacher/students", label: "Students" },
-    { path: "/teacher/pending", label: "Pending" },
-    { path: "/teacher/payments", label: "Payments" },
-    { path: "/teacher/settings", label: "Settings" },
+    { path: "/teacher", label: "Overview", icon: "home" },
+    { path: "/teacher/students", label: "Students", icon: "students" },
+    { path: "/teacher/pending", label: "Pending", icon: "clock" },
+    { path: "/teacher/payments", label: "Payments", icon: "money" },
+    { path: "/teacher/settings", label: "Settings", icon: "settings" },
   ],
   STUDENT: [
-    { path: "/student", label: "My fees" },
-    { path: "/student/receipts", label: "Receipts" },
-    { path: "/student/classes", label: "Classes" },
+    { path: "/student", label: "My fees", icon: "money" },
+    { path: "/student/receipts", label: "Receipts", icon: "receipt" },
+    { path: "/student/classes", label: "Classes", icon: "book" },
   ],
-  ADMIN: [{ path: "/admin", label: "Teachers" }],
+  ADMIN: [{ path: "/admin", label: "Teachers", icon: "students" }],
 };
 
 function countUnread(notifications) {
@@ -40,7 +41,7 @@ export default function Layout({ user, onLogout }) {
     // "end" marks /teacher as selected only on exactly that page.
     return (
       <NavLink key={item.path} to={item.path} end>
-        {item.label}
+        <Icon name={item.icon} />{item.label}
       </NavLink>
     );
   }

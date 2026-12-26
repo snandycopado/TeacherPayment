@@ -370,3 +370,92 @@ def test_test_gateway_is_refused_in_production(monkeypatch):
     except RuntimeError:
         stopped = True
     assert stopped
+
+
+# --------------------------------------------------------------- dashboard
+
+def get_calendar(client, teacher, month):
+    return client.get("/api/teacher/calendar", headers=teacher, params={"month": month.isoformat()})
+
+
+def test_dashboard_counts_only_active_students(client):
+    teacher, teacher_id = create_teacher(client)
+    add_student(client, teacher)
+    blocked = add_student(client, teacher)
+    deleted = add_student(client, teacher)
+    client.post(f"/api/teacher/students/{blocked['student_id']}/block", headers=teacher)
+    client.delete(f"/api/teacher/students/{deleted['student_id']}", headers=teacher)
+
+    overview = client.get("/api/teacher/overview", headers=teacher).json()
+    assert overview["active_students"] == 1
+    assert overview["blocked_students"] == 1
+    assert overview["new_students"] == 1
+
+
+def test_calendar_shows_received_and_pending(client):
+    teacher, teacher_id = create_teacher(client, fee="1500.00")
+    student = register_student(client, get_join_code(client, teacher))
+    today = date.today()
+
+    before = get_calendar(client, teacher, today).json()
+    assert before["received"] == []
+    assert len(before["pending"]) == 1
+
+    finish_payment(client, student, start_payment(client, student))
+    after = get_calendar(client, teacher, today).json()
+    assert after["pending"] == []
+    assert after["received"][0]["amount"] == 1500
+    assert after["received"][0]["day"] == after["today"]
+
+    overview = client.get("/api/teacher/overview", headers=teacher).json()
+    assert len(overview["history"]) == 6
+    assert overview["history"][-1]["received_amount"] == 1500
+    assert overview["this_month"]["paid_amount"] == 1500
+
+
+def test_calendar_refuses_a_wrong_month(client):
+    teacher, teacher_id = create_teacher(client)
+    assert get_calendar(client, teacher, date(9999, 12, 1)).status_code == 422
+    assert client.get("/api/teacher/calendar", headers=teacher).status_code == 422
+
+
+def test_failed_payment_history(client):
+    teacher, teacher_id = create_teacher(client)
+    student = register_student(client, get_join_code(client, teacher))
+    finish_payment(client, student, start_payment(client, student), signature="TEST_FAILURE")
+
+    failed = client.get("/api/teacher/failed-payments", headers=teacher).json()
+    assert len(failed) == 1
+    assert failed[0]["fee_status"] == "PENDING"
+
+    # The student tries again and it works.
+    finish_payment(client, student, start_payment(client, student))
+    failed = client.get("/api/teacher/failed-payments", headers=teacher).json()
+    assert len(failed) == 1
+    assert failed[0]["fee_status"] == "PAID"
+
+
+def test_long_pending_starts_after_30_days(client, database):
+    teacher, teacher_id = create_teacher(client)
+    student_id = add_student(client, teacher)["student_id"]
+    for days_late, expected in [(29, 0), (30, 1)]:
+        database.execute(
+            "UPDATE fee_dues SET due_date = CURRENT_DATE - %s::INTEGER WHERE student_id = %s",
+            [days_late, student_id],
+        )
+        overview = client.get("/api/teacher/overview", headers=teacher).json()
+        assert len(overview["long_pending"]) == expected
+    assert overview["long_pending"][0]["days_late"] == 30
+
+
+def test_dashboard_hides_the_data_of_another_teacher(client):
+    teacher, teacher_id = create_teacher(client)
+    student = register_student(client, get_join_code(client, teacher))
+    finish_payment(client, student, start_payment(client, student), signature="TEST_FAILURE")
+
+    other, other_id = create_teacher(client)
+    calendar = get_calendar(client, other, date.today()).json()
+    assert calendar["received"] == [] and calendar["pending"] == []
+    assert client.get("/api/teacher/failed-payments", headers=other).json() == []
+    assert client.get("/api/teacher/overview", headers=other).json()["active_students"] == 0
+    assert get_calendar(client, student, date.today()).status_code == 403

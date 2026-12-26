@@ -7,7 +7,7 @@ Keep this rule when you add a new API.
 
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.common import (
     format_money, format_month, generate_monthly_dues, get_commission_percent,
@@ -20,6 +20,10 @@ from app.security import create_code, get_current_teacher
 router = APIRouter(prefix="/api/teacher", tags=["Teacher"])
 
 FORECAST_MONTHS = 6
+HISTORY_MONTHS = 6
+
+# A fee is "long pending" when it is this many days past the due date.
+LONG_PENDING_DAYS = 30
 
 
 # --------------------------------------------------------------- dashboard
@@ -63,8 +67,68 @@ def get_overview(
     )
     students = fetch_one(
         connection,
-        "SELECT COUNT(*) AS active_students FROM students WHERE teacher_id = %s AND status = 'ACTIVE'",
+        """
+        SELECT COUNT(*) FILTER (WHERE status = 'ACTIVE')  AS active_students,
+               COUNT(*) FILTER (WHERE status = 'BLOCKED') AS blocked_students,
+               COUNT(*) FILTER (
+                   WHERE status = 'ACTIVE'
+                     AND joined_on >= DATE_TRUNC('month', CURRENT_DATE)
+               ) AS new_students
+        FROM students
+        WHERE teacher_id = %s
+        """,
         [teacher_id],
+    )
+    # The fees OF this month: how much is paid, not due yet, and late.
+    this_month = fetch_one(
+        connection,
+        """
+        SELECT COALESCE(SUM(fd.amount) FILTER (WHERE fd.status = 'PAID'), 0) AS paid_amount,
+               COALESCE(SUM(fd.amount) FILTER (
+                   WHERE fd.status = 'PENDING' AND fd.due_date >= CURRENT_DATE), 0) AS waiting_amount,
+               COALESCE(SUM(fd.amount) FILTER (
+                   WHERE fd.status = 'PENDING' AND fd.due_date < CURRENT_DATE), 0) AS overdue_amount
+        FROM fee_dues fd
+        INNER JOIN students s ON s.student_id = fd.student_id
+        WHERE s.teacher_id    = %s
+          AND fd.period_month = DATE_TRUNC('month', CURRENT_DATE)::DATE
+          AND (fd.status = 'PAID' OR (fd.status = 'PENDING' AND s.status = 'ACTIVE'))
+        """,
+        [teacher_id],
+    )
+    # generate_series makes one row per month, so a month without any
+    # payment is also in the result, with 0.
+    history = fetch_all(
+        connection,
+        """
+        SELECT m.month_start::DATE AS month_start,
+               COALESCE(SUM(p.amount), 0) AS received_amount,
+               COUNT(p.payment_id) AS received_count
+        FROM generate_series(
+            DATE_TRUNC('month', CURRENT_DATE) - (%s - 1) * INTERVAL '1 month',
+            DATE_TRUNC('month', CURRENT_DATE),
+            INTERVAL '1 month'
+        ) AS m(month_start)
+        LEFT JOIN payments p ON p.teacher_id = %s
+                            AND p.status     = 'SUCCESS'
+                            AND p.paid_at   >= m.month_start
+                            AND p.paid_at   <  m.month_start + INTERVAL '1 month'
+        GROUP BY m.month_start
+        ORDER BY m.month_start
+        """,
+        [HISTORY_MONTHS, teacher_id],
+    )
+    long_pending = fetch_all(
+        connection,
+        """
+        SELECT fee_due_id, student_name, phone, class_name, period_month, amount, due_date,
+               CURRENT_DATE - due_date AS days_late
+        FROM pending_fees
+        WHERE teacher_id = %s
+          AND CURRENT_DATE - due_date >= %s
+        ORDER BY due_date, student_name
+        """,
+        [teacher_id, LONG_PENDING_DAYS],
     )
     commission_percent = get_commission_percent(connection, teacher_id)
     forecast = fetch_all(
@@ -77,10 +141,82 @@ def get_overview(
         "join_code": teacher["join_code"],
         "commission_percent": commission_percent,
         "active_students": students["active_students"],
+        "blocked_students": students["blocked_students"],
+        "new_students": students["new_students"],
+        "this_month": this_month,
+        "history": history,
+        "long_pending_days": LONG_PENDING_DAYS,
+        "long_pending": long_pending,
         "pending": pending,
         "received": received,
         "forecast": forecast,
     }
+
+
+@router.get("/calendar")
+def get_calendar(
+    month: date = Query(ge=date(2000, 1, 1), le=date(2100, 1, 1)),
+    teacher=Depends(get_current_teacher, scope="function"),
+    connection=Depends(get_connection, scope="function"),
+):
+    """One month: payments on the day they arrived, unpaid fees on the due date."""
+    teacher_id = teacher["teacher_id"]
+    first_day = month.replace(day=1)
+    generate_monthly_dues(connection, teacher_id)
+
+    received = fetch_all(
+        connection,
+        """
+        SELECT p.payment_id, p.paid_at::DATE AS day, p.amount, p.receipt_number,
+               fd.period_month, s.full_name AS student_name, s.class_name
+        FROM payments p
+        INNER JOIN students s  ON s.student_id  = p.student_id
+        INNER JOIN fee_dues fd ON fd.fee_due_id = p.fee_due_id
+        WHERE p.teacher_id = %s
+          AND p.status     = 'SUCCESS'
+          AND p.paid_at   >= %s::DATE
+          AND p.paid_at   <  %s::DATE + INTERVAL '1 month'
+        ORDER BY p.paid_at
+        """,
+        [teacher_id, first_day, first_day],
+    )
+    pending = fetch_all(
+        connection,
+        """
+        SELECT fee_due_id, due_date AS day, amount, period_month, is_overdue,
+               student_name, class_name
+        FROM pending_fees
+        WHERE teacher_id = %s
+          AND due_date  >= %s::DATE
+          AND due_date  <  %s::DATE + INTERVAL '1 month'
+        ORDER BY due_date, student_name
+        """,
+        [teacher_id, first_day, first_day],
+    )
+    today = fetch_one(connection, "SELECT CURRENT_DATE AS today")
+    return {"today": today["today"], "received": received, "pending": pending}
+
+
+@router.get("/failed-payments")
+def list_failed_payments(
+    teacher=Depends(get_current_teacher, scope="function"),
+    connection=Depends(get_connection, scope="function"),
+):
+    """The latest 50 attempts that failed, and whether the fee was paid later."""
+    return fetch_all(
+        connection,
+        """
+        SELECT p.payment_id, p.amount, p.created_at, fd.period_month,
+               fd.status AS fee_status, s.full_name AS student_name, s.class_name
+        FROM payments p
+        INNER JOIN students s  ON s.student_id  = p.student_id
+        INNER JOIN fee_dues fd ON fd.fee_due_id = p.fee_due_id
+        WHERE p.teacher_id = %s AND p.status = 'FAILED'
+        ORDER BY p.created_at DESC
+        LIMIT 50
+        """,
+        [teacher["teacher_id"]],
+    )
 
 
 # ---------------------------------------------------------------- students

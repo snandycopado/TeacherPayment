@@ -139,11 +139,11 @@ export default function AdminTeachers() {
       <SuccessBox message={success} />
       <ErrorBox message={error} />
       <div className="stats">
-        <StatTile label="Commission this month" value={formatMoney(summary.data.commission_this_month)}
+        <StatTile colour="green" icon="money" label="Commission this month" value={formatMoney(summary.data.commission_this_month)}
           note={"from " + formatMoney(summary.data.collected_this_month) + " collected"} />
-        <StatTile label="Waiting for approval" value={summary.data.waiting_teachers} />
-        <StatTile label="Approved teachers" value={summary.data.approved_teachers} />
-        <StatTile label="Active students" value={summary.data.active_students} />
+        <StatTile colour="orange" icon="clock" label="Waiting for approval" value={summary.data.waiting_teachers} />
+        <StatTile colour="violet" icon="check" label="Approved teachers" value={summary.data.approved_teachers} />
+        <StatTile colour="blue" icon="students" label="Active students" value={summary.data.active_students} />
       </div>
       {teachers.data.length === 0 && (
         <EmptyState title="No teachers yet">New teachers appear here after they register.</EmptyState>

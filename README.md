@@ -37,6 +37,7 @@ python -m venv .venv
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .venv\Scripts\python -m scripts.setup_database
 .venv\Scripts\python -m scripts.add_demo_data
+.venv\Scripts\python -m scripts.add_demo_payments
 .venv\Scripts\python -m uvicorn app.main:app --reload
 ```
 
@@ -116,6 +117,13 @@ sudo bash setup_test_server.sh
 
 At the end it shows the `https://` address and the demo password. Run the last
 line again to install the newest code from GitHub. The data is kept.
+
+To fill the teacher dashboard with sample payments, run this once on the server:
+
+```bash
+cd /opt/tuition/backend
+sudo -u tuition .venv/bin/python -m scripts.add_demo_payments
+```
 
 ## Android app later
 
