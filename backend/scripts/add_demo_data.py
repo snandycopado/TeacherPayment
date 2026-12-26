@@ -10,12 +10,16 @@ Every login below has the same password: see DEMO_PASSWORD.
     student@example.com   student with fees to pay
 """
 
+import os
+
 import psycopg
 
 from app import config
 from app.security import create_code, hash_password
 
-DEMO_PASSWORD = "Demo@12345"
+# Everybody can read this file on GitHub. So a server on the internet must
+# set its own DEMO_PASSWORD in the .env file.
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "Demo@12345")
 
 
 def add_user(connection, full_name, email, phone, role):

@@ -12,6 +12,7 @@ Your team approves teachers and earns a commission on each payment.
 | `database/` | The PostgreSQL tables and functions, with notes for a SQL Server developer |
 | `backend/` | The Python API (FastAPI). The website and a future Android app both use it |
 | `frontend/` | The React website |
+| `deployment/` | A script that prepares a test server on AWS |
 | `local-database/` | A practice PostgreSQL server for your computer. Not used on AWS |
 
 ## Start it on your computer
@@ -96,13 +97,28 @@ These are not done yet:
 
 - Database: Amazon RDS for PostgreSQL. Run `python -m scripts.setup_database` once.
 - Backend: `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000` behind HTTPS. Set the values from `backend/.env.example` as environment variables, and put the database password in AWS Secrets Manager.
-- Website: run `npm run build` in `frontend` with the values from `frontend/.env.example`. Upload the `dist` folder. Send unknown addresses to `index.html`, or a page refresh will fail.
+- Website: run `npm run build` in `frontend` with `VITE_API_URL` and `VITE_WEBSITE_URL` set in `.env.production`. Upload the `dist` folder. Send unknown addresses to `index.html`, or a page refresh will fail.
 - Create your own admin with `python -m scripts.create_admin`. Do not add the demo data.
+
+## Test server on AWS
+
+One small Amazon Lightsail server can run everything for testing. Payments
+stay in TEST mode, so use only made-up data there.
+
+1. In Lightsail create an instance: Linux, "OS Only", Ubuntu 24.04, 1 GB memory.
+2. In its Networking tab attach a static IP, then add a firewall rule for HTTPS (443).
+3. Open "Connect using SSH" in the browser and run:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/snandycopado/TeacherPayment/main/deployment/setup_test_server.sh
+sudo bash setup_test_server.sh
+```
+
+At the end it shows the `https://` address and the demo password. Run the last
+line again to install the newest code from GitHub. The data is kept.
 
 ## Android app later
 
 The layout is made for phones first, and login uses a token instead of a
 cookie, so the same website can be wrapped with Capacitor and sent to Google
-Play. Set `VITE_API_URL` and `VITE_WEBSITE_URL` before that build, and add
-`https://localhost` (the address Capacitor uses on Android) to
-`FRONTEND_ORIGINS` in the backend.
+Play later.

@@ -1,6 +1,12 @@
 # Secrets: never put these in the repository
 .env
 .env.local
+.env.android
+
+# Keys that sign the Android app. Whoever has them can publish as you.
+*.jks
+*.keystore
+keystore.properties
 
 # Files that are created on each computer
 node_modules/
